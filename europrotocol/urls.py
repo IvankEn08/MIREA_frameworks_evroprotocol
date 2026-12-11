@@ -10,6 +10,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("homepage.urls")),
     path("accidents/", include("accidents.urls")),
+    path("users/", include("users.urls")),
 ]
 
 handler404 = page_not_found

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ heading|default:'Учётная запись' }} — Европротокол+{% endblock %}
+{% block content %}
+<section class="panel form-panel mx-auto" style="max-width: 580px">
+  <h1 class="h3 mb-4">{{ heading|default:'Учётная запись' }}</h1>
+  <form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label><div>{{ field }}</div>{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}
+    <button class="btn btn-primary" type="submit">Сохранить</button>
+  </form>
+  {% if heading == 'Вход' %}<p class="mt-3"><a href="{% url 'users:password_reset' %}">Забыли пароль?</a> · <a href="{% url 'users:register' %}">Регистрация</a></p>{% endif %}
+  {% if heading == 'Профиль' %}<p class="mt-3"><a href="{% url 'users:password_change' %}">Сменить пароль</a></p>{% endif %}
+</section>
+{% endblock %}

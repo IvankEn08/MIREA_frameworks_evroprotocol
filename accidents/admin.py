@@ -32,7 +32,6 @@ class AccidentAdmin(admin.ModelAdmin):
     search_fields = [
         "location", "participants__full_name", "participants__vehicle__plate_number"
     ]
-    date_hierarchy = "occurred_at"
     ordering = ["-occurred_at", "-id"]
     inlines = [ParticipantInline, EmergencyMessageInline, AccidentPhotoInline]
     list_select_related = False

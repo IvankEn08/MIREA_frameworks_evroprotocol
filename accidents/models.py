@@ -1,4 +1,5 @@
 from django.db import models
+from django.conf import settings
 
 
 class Accident(models.Model):
@@ -116,7 +117,7 @@ class AccidentPhoto(models.Model):
     image = models.ImageField(
         "Фотография места ДТП", upload_to="accidents/%Y/%m/", blank=True
     )
-    caption = models.CharField("Описание", max_length=160, blank=True)
+    caption = models.CharField("Описание", max_length=200, blank=True)
     uploaded_at = models.DateTimeField("Загружено", auto_now_add=True)
 
     class Meta:
@@ -126,3 +127,39 @@ class AccidentPhoto(models.Model):
 
     def __str__(self):
         return self.caption or f"Фотография ДТП №{self.accident_id}"
+
+
+class AccidentOwnership(models.Model):
+    accident = models.OneToOneField(
+        Accident, on_delete=models.CASCADE, related_name="ownership", verbose_name="ДТП"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="owned_accidents",
+        verbose_name="Автор",
+    )
+
+    class Meta:
+        verbose_name = "Автор карточки ДТП"
+        verbose_name_plural = "Авторы карточек ДТП"
+
+    def __str__(self):
+        return f"ДТП №{self.accident_id} — {self.user}"
+
+
+class AccidentComment(models.Model):
+    accident = models.ForeignKey(
+        Accident, on_delete=models.CASCADE, related_name="comments"
+    )
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    text = models.TextField("Комментарий", max_length=2000)
+    created_at = models.DateTimeField("Создан", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Комментарий к ДТП"
+        verbose_name_plural = "Комментарии к ДТП"
+
+    def __str__(self):
+        return f"Комментарий к ДТП №{self.accident_id}"

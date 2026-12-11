@@ -25,6 +25,8 @@ Thumbs.db
 # Generated report previews
 reports/rendered/
 reports/qa2/
+reports/pr13-15-preview.pdf
+reports/pr13-15-page-*.png
 
 # User-uploaded media
 media/

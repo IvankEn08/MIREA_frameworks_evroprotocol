@@ -1,18 +1,197 @@
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, CharField, Count, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.core.exceptions import PermissionDenied
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 from django.views.decorators.http import require_POST
 
 from .forms import (
     AccidentFilterForm,
+    AccidentCommentForm,
     AccidentForm,
     AccidentPhotoForm,
     ParticipantEntryForm,
 )
-from .models import Accident, EmergencyMessage, Participant, Vehicle
+from .models import Accident, AccidentOwnership, EmergencyMessage, Participant, Vehicle
+
+
+def can_change(request, accident):
+    if not request.user.is_authenticated:
+        return False
+    if request.user.is_staff:
+        return True
+    return AccidentOwnership.objects.filter(
+        accident=accident, user=request.user
+    ).exists()
+
+
+class AccidentContextMixin:
+    """Общий контекст и адрес успешного сохранения карточки."""
+
+    def get_success_url(self):
+        return reverse("accidents:detail", kwargs={"accident_id": self.object.pk})
+
+
+class AccidentListView(ListView):
+    model = Accident
+    template_name = "accidents/accident_list.html"
+    context_object_name = "accidents"
+    paginate_by = 9
+
+    def get_filter_form(self):
+        if not hasattr(self, "filter_form"):
+            self.filter_form = AccidentFilterForm(self.request.GET or None)
+        return self.filter_form
+
+    def get_queryset(self):
+        accidents = Accident.objects.annotate(
+            participant_count=Count("participants", distinct=True),
+            severity_label=Case(
+                When(
+                    Q(has_injured=True) | Q(has_fire=True),
+                    then=Value("Повышенная опасность"),
+                ),
+                default=Value("Без пострадавших"),
+                output_field=CharField(),
+            ),
+        )
+        form = self.get_filter_form()
+        if form.is_valid():
+            data = form.cleaned_data
+            if data["severity"] == "emergency":
+                accidents = accidents.filter(Q(has_injured=True) | Q(has_fire=True))
+            elif data["severity"] == "regular":
+                accidents = accidents.filter(has_injured=False, has_fire=False)
+            elif data["severity"] == "injured":
+                accidents = accidents.filter(has_injured=True)
+            elif data["severity"] == "fire":
+                accidents = accidents.filter(has_fire=True)
+            if data["location"]:
+                accidents = accidents.filter(location__icontains=data["location"])
+            if data["status"]:
+                accidents = accidents.filter(status=data["status"])
+            if data["hide_cancelled"]:
+                accidents = accidents.exclude(status=Accident.STATUS_CANCELLED)
+        return accidents.order_by("-occurred_at", "-id")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        params = self.request.GET.copy()
+        params.pop("page", None)
+        context.update(
+            filter_form=self.get_filter_form(), query_params=params.urlencode()
+        )
+        return context
+
+
+class AccidentDetailView(DetailView):
+    model = Accident
+    pk_url_kwarg = "accident_id"
+    context_object_name = "accident"
+    template_name = "accidents/accident_detail.html"
+
+    def get_queryset(self):
+        return Accident.objects.annotate(
+            participant_count=Count("participants", distinct=True)
+        ).prefetch_related(
+            "participants__vehicle", "messages", "photos", "comments__author"
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            participant_form=ParticipantEntryForm(),
+            photo_form=AccidentPhotoForm(),
+            comment_form=AccidentCommentForm(),
+            can_change=can_change(self.request, self.object),
+        )
+        return context
+
+
+@login_required
+@require_POST
+def accident_comment_add(request, accident_id):
+    accident = get_object_or_404(Accident, pk=accident_id)
+    form = AccidentCommentForm(request.POST)
+    if form.is_valid():
+        comment = form.save(commit=False)
+        comment.accident = accident
+        comment.author = request.user
+        comment.save()
+        messages.success(request, "Комментарий добавлен.")
+    else:
+        messages.error(request, "Не удалось сохранить комментарий: проверьте текст.")
+    return redirect("accidents:detail", accident_id=accident.pk)
+
+
+class AccidentFormMixin(AccidentContextMixin):
+    model = Accident
+    form_class = AccidentForm
+    template_name = "accidents/accident_form.html"
+
+    def get_photo_form(self):
+        if not hasattr(self, "photo_form"):
+            self.photo_form = AccidentPhotoForm(
+                self.request.POST if self.request.method == "POST" else None,
+                self.request.FILES if self.request.method == "POST" else None,
+            )
+        return self.photo_form
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["photo_form"] = self.get_photo_form()
+        return context
+
+    def form_valid(self, form):
+        photo_form = self.get_photo_form()
+        if not photo_form.is_valid():
+            return self.form_invalid(form)
+        with transaction.atomic():
+            self.object = form.save()
+            photo = photo_form.save(commit=False)
+            photo.accident = self.object
+            if photo.image:
+                photo.save()
+        return redirect(self.get_success_url())
+
+
+class AccidentCreateView(LoginRequiredMixin, AccidentFormMixin, CreateView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["mode"] = "create"
+        return context
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        AccidentOwnership.objects.create(accident=self.object, user=self.request.user)
+        messages.success(self.request, f"ДТП №{self.object.pk} зарегистрировано.")
+        return response
+
+
+class AccidentUpdateView(LoginRequiredMixin, AccidentFormMixin, UpdateView):
+    pk_url_kwarg = "accident_id"
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        if not can_change(self.request, obj):
+            raise PermissionDenied("Изменять запись может её автор или администратор.")
+        return obj
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(mode="edit", accident=self.object)
+        return context
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, f"Сведения о ДТП №{self.object.pk} обновлены.")
+        return response
 
 
 def accident_list(request):
@@ -169,8 +348,11 @@ def accident_edit(request, accident_id):
     )
 
 
+@login_required
 def participant_add(request, accident_id):
     accident = get_object_or_404(Accident, pk=accident_id)
+    if not can_change(request, accident):
+        raise PermissionDenied
     form = ParticipantEntryForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -199,8 +381,11 @@ def participant_add(request, accident_id):
     )
 
 
+@login_required
 def accident_photo_add(request, accident_id):
     accident = get_object_or_404(Accident, pk=accident_id)
+    if not can_change(request, accident):
+        raise PermissionDenied
     form = AccidentPhotoForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
@@ -226,8 +411,11 @@ def accident_photo_add(request, accident_id):
 
 
 @require_POST
+@login_required
 def accident_cancel(request, accident_id):
     accident = get_object_or_404(Accident, pk=accident_id)
+    if not can_change(request, accident):
+        raise PermissionDenied
     if accident.status != Accident.STATUS_CANCELLED:
         accident.status = Accident.STATUS_CANCELLED
         accident.save(update_fields=["status"])

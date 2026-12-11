@@ -1,7 +1,14 @@
 from django import forms
 from django.utils import timezone
 
-from .models import Accident, AccidentPhoto, Vehicle
+from .models import Accident, AccidentComment, AccidentPhoto, Vehicle
+
+
+class AccidentCommentForm(forms.ModelForm):
+    class Meta:
+        model = AccidentComment
+        fields = ["text"]
+        widgets = {"text": forms.Textarea(attrs={"class": "form-control", "rows": 3})}
 
 
 class AccidentFilterForm(forms.Form):

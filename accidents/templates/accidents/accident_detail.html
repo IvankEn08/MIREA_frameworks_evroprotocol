@@ -7,10 +7,12 @@
   {% include "accidents/includes/status.html" with status=accident.status %}
 </div>
 <div class="d-flex gap-2 flex-wrap mb-4">
+  {% if can_change %}
   <a class="btn btn-outline-primary" href="{% url 'accidents:edit' accident.id %}">Изменить сведения</a>
   <a class="btn btn-outline-primary" href="{% url 'accidents:participant_add' accident.id %}">Добавить участника</a>
   <a class="btn btn-outline-primary" href="{% url 'accidents:photo_add' accident.id %}">Добавить фотографию</a>
   {% if accident.status != "cancelled" %}<form method="post" action="{% url 'accidents:cancel' accident.id %}" onsubmit="return confirm('Отменить регистрацию ДТП №{{ accident.id }}? Запись останется в журнале.');">{% csrf_token %}<button class="btn btn-outline-danger" type="submit">Отменить регистрацию</button></form>{% endif %}
+  {% endif %}
 </div>
 <div class="row g-4">
   <div class="col-lg-5">
@@ -44,4 +46,8 @@
   {% for photo in accident.photos.all %}<div class="col-sm-6 col-lg-4"><figure class="photo-card mb-0"><a href="{{ photo.image.url }}"><img class="img-fluid rounded" src="{{ photo.image.url }}" alt="{{ photo.caption|default:'Фотография места ДТП' }}"></a>{% if photo.caption %}<figcaption class="small text-secondary mt-2">{{ photo.caption }}</figcaption>{% endif %}</figure></div>{% endfor %}
   </div></section>
 {% endif %}
+<section class="panel mt-4"><h2 class="h4">Комментарии</h2>
+  {% for comment in accident.comments.all %}<p><strong>{{ comment.author.username }}</strong> · {{ comment.created_at|date:"d.m.Y H:i" }}<br>{{ comment.text|linebreaksbr }}</p>{% empty %}<p class="text-secondary">Комментариев пока нет.</p>{% endfor %}
+  {% if user.is_authenticated %}<form method="post" action="{% url 'accidents:comment_add' accident.id %}">{% csrf_token %}{{ comment_form.text }}<button class="btn btn-primary mt-2" type="submit">Добавить комментарий</button></form>{% else %}<p><a href="{% url 'users:login' %}?next={{ request.path|urlencode }}">Войдите</a>, чтобы оставить комментарий.</p>{% endif %}
+</section>
 {% endblock %}
