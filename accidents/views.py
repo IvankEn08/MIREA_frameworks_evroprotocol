@@ -24,21 +24,23 @@ from .models import Accident, AccidentOwnership, EmergencyMessage, Participant, 
 def can_change(request, accident):
     if not request.user.is_authenticated:
         return False
-    if request.user.is_staff:
+    if request.user.is_staff or request.user.has_perm(
+        "accidents.manage_any_accident"
+    ):
         return True
     return AccidentOwnership.objects.filter(
         accident=accident, user=request.user
     ).exists()
 
 
-class AccidentContextMixin:
-    """Общий контекст и адрес успешного сохранения карточки."""
+class DataMixin:
+    """Общие данные классовых представлений карточки ДТП."""
 
     def get_success_url(self):
         return reverse("accidents:detail", kwargs={"accident_id": self.object.pk})
 
 
-class AccidentListView(ListView):
+class AccidentListView(DataMixin, ListView):
     model = Accident
     template_name = "accidents/accident_list.html"
     context_object_name = "accidents"
@@ -90,7 +92,7 @@ class AccidentListView(ListView):
         return context
 
 
-class AccidentDetailView(DetailView):
+class AccidentDetailView(DataMixin, DetailView):
     model = Accident
     pk_url_kwarg = "accident_id"
     context_object_name = "accident"
@@ -130,7 +132,7 @@ def accident_comment_add(request, accident_id):
     return redirect("accidents:detail", accident_id=accident.pk)
 
 
-class AccidentFormMixin(AccidentContextMixin):
+class AccidentFormMixin(DataMixin):
     model = Accident
     form_class = AccidentForm
     template_name = "accidents/accident_form.html"

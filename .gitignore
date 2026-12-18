@@ -27,6 +27,8 @@ reports/rendered/
 reports/qa2/
 reports/pr13-15-preview.pdf
 reports/pr13-15-page-*.png
+reports/kr4-preview.pdf
+reports/kr4-page-*.png
 
 # User-uploaded media
 media/

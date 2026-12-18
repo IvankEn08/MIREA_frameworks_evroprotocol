@@ -6,6 +6,7 @@ from . import views
 app_name = "users"
 urlpatterns = [
     path("register/", views.RegisterView.as_view(), name="register"),
+    path("register/done/", views.RegisterDoneView.as_view(), name="register_done"),
     path(
         "login/",
         auth_views.LoginView.as_view(
@@ -18,7 +19,9 @@ urlpatterns = [
     path(
         "password-change/",
         auth_views.PasswordChangeView.as_view(
-            template_name="users/form.html", extra_context={"heading": "Смена пароля"}
+            template_name="users/form.html",
+            extra_context={"heading": "Смена пароля"},
+            success_url="/users/password-change/done/",
         ),
         name="password_change",
     ),
@@ -36,6 +39,7 @@ urlpatterns = [
             template_name="users/form.html",
             email_template_name="users/reset_email.txt",
             extra_context={"heading": "Восстановление пароля"},
+            success_url="/users/password-reset/done/",
         ),
         name="password_reset",
     ),
@@ -50,7 +54,9 @@ urlpatterns = [
     path(
         "reset/<uidb64>/<token>/",
         auth_views.PasswordResetConfirmView.as_view(
-            template_name="users/form.html", extra_context={"heading": "Новый пароль"}
+            template_name="users/form.html",
+            extra_context={"heading": "Новый пароль"},
+            success_url="/users/reset/done/",
         ),
         name="password_reset_confirm",
     ),

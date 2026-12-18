@@ -143,6 +143,9 @@ class AccidentOwnership(models.Model):
     class Meta:
         verbose_name = "Автор карточки ДТП"
         verbose_name_plural = "Авторы карточек ДТП"
+        permissions = [
+            ("manage_any_accident", "Может изменять любую карточку ДТП"),
+        ]
 
     def __str__(self):
         return f"ДТП №{self.accident_id} — {self.user}"

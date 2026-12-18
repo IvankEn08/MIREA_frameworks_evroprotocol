@@ -10,7 +10,7 @@ class RegisterView(CreateView):
     form_class = RegistrationForm
     template_name = "users/form.html"
     extra_context = {"heading": "Регистрация"}
-    success_url = reverse_lazy("accidents:list")
+    success_url = reverse_lazy("users:register_done")
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -30,3 +30,7 @@ class ProfileView(LoginRequiredMixin, UpdateView):
 
 class AboutView(TemplateView):
     template_name = "users/about.html"
+
+
+class RegisterDoneView(LoginRequiredMixin, TemplateView):
+    template_name = "users/register_done.html"
